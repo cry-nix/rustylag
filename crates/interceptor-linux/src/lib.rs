@@ -1,0 +1,120 @@
+#[cfg(target_os = "linux")]
+mod platform {
+    use rustylag_core::interceptor::PacketInterceptor;
+    use std::{
+        ffi::CStr,
+        fs::{File, OpenOptions},
+        io::{self, Read, Write},
+        os::fd::AsRawFd,
+        os::unix::fs::OpenOptionsExt,
+    };
+
+    const IFNAMSIZ: usize = 16;
+    const TUNSETIFF: libc::c_ulong = 0x4004_54ca;
+    const IFF_TUN: libc::c_short = 0x0001;
+    const IFF_NO_PI: libc::c_short = 0x1000;
+
+    #[cfg(target_pointer_width = "64")]
+    #[repr(C)]
+    #[allow(dead_code)]
+    union IfReqData {
+        flags: libc::c_short,
+        _bytes: [u8; 24],
+        _alignment: *mut libc::c_void,
+    }
+
+    #[cfg(target_pointer_width = "32")]
+    #[repr(C)]
+    #[allow(dead_code)]
+    union IfReqData {
+        flags: libc::c_short,
+        _bytes: [u8; 16],
+        _alignment: *mut libc::c_void,
+    }
+
+    #[repr(C)]
+    struct IfReq {
+        name: [libc::c_char; IFNAMSIZ],
+        _data: IfReqData,
+    }
+
+    pub struct TunDevice {
+        file: File,
+        name: String,
+    }
+
+    impl TunDevice {
+        /// Creates a TUN device. This does not configure routes, firewall rules,
+        /// cgroups, or per-process selection; those are managed by a later adapter layer.
+        pub fn create(requested_name: &str) -> io::Result<Self> {
+            if requested_name.is_empty() || requested_name.len() >= IFNAMSIZ {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "interface name must contain 1 to 15 bytes",
+                ));
+            }
+
+            let file = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(libc::O_CLOEXEC | libc::O_NONBLOCK)
+                .open("/dev/net/tun")?;
+
+            let mut request = IfReq {
+                name: [0; IFNAMSIZ],
+                _data: IfReqData {
+                    flags: IFF_TUN | IFF_NO_PI,
+                },
+            };
+
+            for (destination, source) in request.name.iter_mut().zip(requested_name.bytes()) {
+                *destination = source as libc::c_char;
+            }
+
+            // SAFETY: request mirrors the platform C ifreq layout, including its
+            // pointer-sized union alignment, and the descriptor refers to /dev/net/tun.
+            let result = unsafe {
+                libc::ioctl(
+                    file.as_raw_fd(),
+                    TUNSETIFF,
+                    &mut request as *mut IfReq,
+                )
+            };
+
+            if result < 0 {
+                return Err(io::Error::last_os_error());
+            }
+
+            // SAFETY: the kernel fills the fixed-size interface name with a NUL terminator.
+            let name = unsafe { CStr::from_ptr(request.name.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
+
+            Ok(Self { file, name })
+        }
+
+        pub fn interface_name(&self) -> &str {
+            &self.name
+        }
+    }
+
+    impl PacketInterceptor for TunDevice {
+        fn receive_packet(&mut self, output: &mut [u8]) -> io::Result<usize> {
+            self.file.read(output)
+        }
+
+        fn send_packet(&mut self, packet: &[u8]) -> io::Result<usize> {
+            self.file.write(packet)
+        }
+    }
+
+    pub use TunDevice as PublicTunDevice;
+}
+
+#[cfg(target_os = "linux")]
+pub use platform::PublicTunDevice as TunDevice;
+
+#[cfg(not(target_os = "linux"))]
+pub fn platform_available() -> bool {
+    false
+}

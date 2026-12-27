@@ -1,0 +1,10 @@
+[package]
+name = "rustylag-interceptor-windows"
+description = "Windows per-process interception adapter scaffold"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustylag-core = { path = "../core" }

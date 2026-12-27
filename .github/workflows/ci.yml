@@ -1,0 +1,21 @@
+name: Rust
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Format, test, and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install stable Rust
+        run: rustup update stable
+      - name: Check formatting
+        run: cargo +stable fmt --all --check
+      - name: Run tests
+        run: cargo +stable test --workspace --all-targets
+      - name: Run Clippy
+        run: cargo +stable clippy --workspace --all-targets -- -D warnings

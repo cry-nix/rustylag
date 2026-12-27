@@ -1,0 +1,12 @@
+[package]
+name = "rustylag-core"
+description = "Shared RustyLag packet protocol and network telemetry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bytes.workspace = true
+serde.workspace = true
+thiserror.workspace = true

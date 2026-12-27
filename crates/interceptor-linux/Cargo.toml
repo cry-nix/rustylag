@@ -1,0 +1,13 @@
+[package]
+name = "rustylag-interceptor-linux"
+description = "Linux TUN interface adapter for RustyLag"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+rustylag-core = { path = "../core" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
