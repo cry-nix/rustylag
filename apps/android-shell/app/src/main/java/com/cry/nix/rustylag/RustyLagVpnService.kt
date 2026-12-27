@@ -30,6 +30,7 @@ class RustyLagVpnService : VpnService() {
 
         val tunnel = Builder()
             .setSession("RustyLag adapter check")
+            .addAddress("10.77.0.1", 32)
             .setMtu(1500)
             .establish()
 
