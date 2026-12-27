@@ -1,6 +1,6 @@
 [package]
 name = "rustylag-interceptor-windows"
-description = "Windows per-process interception adapter scaffold"
+description = "Windows per-process IPv4 UDP/TCP interception using WinDivert"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,3 +8,6 @@ license.workspace = true
 
 [dependencies]
 rustylag-core = { path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+libloading.workspace = true

@@ -9,7 +9,7 @@ RustyLag is intended to measure and compare direct and relayed paths for selecte
 - crates/core: packet framing, sequence deduplication, IPv4 UDP packet codec, telemetry, and shared interceptor interface.
 - crates/relay-server: local UDP probe relay and fixed-upstream UDP datagram forwarding.
 - crates/interceptor-linux: Linux TUN device creation through /dev/net/tun.
-- crates/interceptor-windows: Windows adapter scaffold.
+- crates/interceptor-windows: Windows WinDivert adapter using FLOW PID events matched to narrowly filtered NETWORK packets.
 - crates/interceptor-android: Android VpnService descriptor adapter scaffold.
 - apps/linux-cli: Linux per-UID, per-game-endpoint UDP tunnel client.
 - apps/desktop-ui: desktop control-surface scaffold.
@@ -108,8 +108,21 @@ The Linux client sends one-second relay probes and reports smoothed relay RTT, j
 - Dry-run routing plan and automatic routing cleanup on normal shutdown.
 - Unit and loopback integration tests.
 
+### Windows adapter (initial capture milestone)
+
+The Windows adapter uses WinDivert FLOW events to learn a process ID and its network 5-tuple, then matches those tuples against packets captured at the NETWORK layer. The NETWORK layer itself does not expose a PID.
+
+The adapter is scoped to one IPv4 remote address and port and accepts both UDP and TCP flows. It passes packets from other processes that happen to contact that same endpoint straight back into the network stack. Start the adapter before launching the game, because WinDivert does not replay flow events that were created before its FLOW handle opened.
+
+Requirements:
+- Windows 10 or newer and administrator privileges.
+- The WinDivert DLL and matching driver SYS file available to the application at runtime.
+- WinDivert is dual-licensed LGPL-3.0 or GPL-2.0; RustyLag loads it as a separately loaded LGPL component. The Rust dynamic-loader dependency is MIT/Apache-2.0.
+
+This is a capture/reinjection adapter, not yet a complete Windows relay client. The caller must preserve each returned PacketContext and provide valid interface indices when injecting a new inbound response. IPv6, TCP stream handling, and game-flow tunneling are not implemented by this adapter milestone.
+
 ### Not implemented yet
-- TCP interception/forwarding.
+- Full Windows TCP stream tunneling and end-to-end relay integration.
 - IPv6 game traffic and fragmented IPv4 packets.
 - Linux cgroup/eBPF process attachment or a built-in game launcher.
 - Windows WinDivert process interception and reinjection.
