@@ -23,7 +23,6 @@ use tokio::{
     io::unix::AsyncFd,
     net::UdpSocket,
     sync::{mpsc, Mutex},
-    task::JoinHandle,
     time::{interval, Instant, MissedTickBehavior},
 };
 use tracing::{debug, info, warn};
@@ -181,21 +180,13 @@ fn random_session_seed() -> io::Result<u64> {
     Ok(u64::from_ne_bytes(bytes).max(1))
 }
 
+#[derive(Default)]
 struct ProbeTracker {
     next_sequence: u32,
     pending: std::collections::HashMap<u32, Instant>,
     telemetry: Telemetry,
 }
 
-impl Default for ProbeTracker {
-    fn default() -> Self {
-        Self {
-            next_sequence: 0,
-            pending: std::collections::HashMap::new(),
-            telemetry: Telemetry::default(),
-        }
-    }
-}
 
 async fn read_tun_packets(
     tun: Arc<AsyncFd<TunDevice>>,
