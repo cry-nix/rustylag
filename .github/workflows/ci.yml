@@ -6,7 +6,7 @@ on:
 
 jobs:
   test:
-    name: Test and lint
+    name: Linux tests and lint
     runs-on: ubuntu-latest
     steps:
       - name: Fetch SHA-256 repository
@@ -22,3 +22,30 @@ jobs:
         run: cargo +stable test --workspace --all-targets
       - name: Run Clippy
         run: cargo +stable clippy --workspace --all-targets -- -D warnings
+
+  cross-platform-check:
+    name: Compile check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-pc-windows-gnu
+          - aarch64-linux-android
+    steps:
+      - name: Fetch SHA-256 repository
+        shell: bash
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "refs/heads/main:refs/remotes/origin/main"
+          git checkout --force -B main refs/remotes/origin/main
+      - name: Install stable Rust
+        run: rustup update stable
+      - name: Install target
+        run: rustup target add ${{ matrix.target }}
+      - name: Check portable workspace crates
+        run: >-
+          cargo +stable check --workspace
+          --exclude rustylag-linux
+          --target ${{ matrix.target }}
