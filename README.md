@@ -7,7 +7,7 @@ RustyLag is intended to measure and compare direct and relayed paths for selecte
 ## Workspace
 
 - crates/core: packet framing, sequence deduplication, telemetry, and the shared interceptor trait.
-- crates/relay-server: local UDP probe relay and optional DATA echo for tests.
+- crates/relay-server: local UDP probe relay and fixed-upstream UDP datagram forwarding.
 - crates/interceptor-linux: Linux TUN device creation using the native /dev/net/tun interface.
 - crates/interceptor-windows: Windows adapter scaffold.
 - crates/interceptor-android: Android VpnService descriptor adapter scaffold.
@@ -22,11 +22,17 @@ RustyLag is intended to measure and compare direct and relayed paths for selecte
 ## Build and test
 
 ~~~sh
-cargo test --workspace
+cargo test --workspace --all-targets
 cargo run -p rustylag-relay -- --bind 127.0.0.1:7788
 ~~~
 
-For a local protocol echo test:
+To forward local test datagrams to one fixed UDP game-server endpoint:
+
+~~~sh
+cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --upstream 127.0.0.1:27015
+~~~
+
+For a local echo test without an upstream:
 
 ~~~sh
 cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --echo-data
@@ -47,21 +53,24 @@ Every datagram starts with a 16-byte header:
 | 12 | 4 | Sequence number (big-endian) |
 | 16 | variable | Payload |
 
-DATA payloads are reserved for original IP packets. The destination remains in the IP packet rather than being repeated in the tunnel header.
+For this relay milestone, DATA contains an opaque UDP datagram payload sent to the single configured upstream endpoint. The relay returns upstream replies as DATA frames. Dynamic destination addresses and full IP-packet forwarding are later work.
 
 ## Current implementation status
 
-### Implemented in milestone 1
+### Implemented
 - Explicit frame encode/decode with malformed-frame validation.
 - 16-byte fixed protocol header.
 - Bounded sequence deduplication with reordering and sequence-wrap handling.
 - RTT, smoothed average RTT, jitter, and probe-loss calculations.
 - Loopback UDP PROBE/PROBE_ACK relay.
-- Optional local DATA echo mode and a mock-client relay test.
+- Optional local DATA echo mode.
+- Session-tracked UDP forwarding to one fixed upstream endpoint, including an idle timeout and bounded per-session queue.
+- Mock-client and mock-game-server round-trip tests.
 - Linux TUN interface creation primitive.
 
 ### Not implemented yet
-- Actual forwarding of arbitrary game UDP/TCP traffic.
+- Full per-application IP packet interception and arbitrary destination routing.
+- TCP forwarding and transparent TCP session handling.
 - Authenticated/encrypted relay transport and public VPS operation.
 - Linux cgroup/eBPF process selection and policy-routing lifecycle.
 - Windows WinDivert process interception and reinjection.
