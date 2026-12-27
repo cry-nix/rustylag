@@ -3,6 +3,7 @@ use std::{
     net::Ipv4Addr,
 };
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct FlowTuple {
     local_address: Ipv4Addr,
@@ -12,6 +13,7 @@ struct FlowTuple {
     protocol: u8,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PacketTuple {
     source_address: Ipv4Addr,
@@ -21,6 +23,7 @@ struct PacketTuple {
     protocol: u8,
 }
 
+#[cfg(any(windows, test))]
 impl PacketTuple {
     fn flow_tuple(self, outbound: bool) -> FlowTuple {
         if outbound {
@@ -59,6 +62,7 @@ impl PacketTuple {
     }
 }
 
+#[cfg(any(windows, test))]
 /// Parses an unfragmented IPv4 UDP or TCP packet into its 5-tuple.
 fn parse_ipv4_packet_tuple(packet: &[u8]) -> Option<PacketTuple> {
     if packet.len() < 20 || packet[0] >> 4 != 4 {
