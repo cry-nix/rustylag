@@ -5,7 +5,7 @@ mod platform {
         ffi::CStr,
         fs::{File, OpenOptions},
         io::{self, Read, Write},
-        os::fd::AsRawFd,
+        os::fd::{AsRawFd, RawFd},
         os::unix::fs::OpenOptionsExt,
     };
 
@@ -44,8 +44,8 @@ mod platform {
     }
 
     impl TunDevice {
-        /// Creates a TUN device. This does not configure routes, firewall rules,
-        /// cgroups, or per-process selection; those are managed by a later adapter layer.
+        /// Creates a TUN device. Route and firewall configuration is intentionally
+        /// managed by the linux-cli application, not by this low-level adapter.
         pub fn create(requested_name: &str) -> io::Result<Self> {
             if requested_name.is_empty() || requested_name.len() >= IFNAMSIZ {
                 return Err(io::Error::new(
@@ -71,8 +71,8 @@ mod platform {
                 *destination = source as libc::c_char;
             }
 
-            // SAFETY: request mirrors the platform C ifreq layout, including its
-            // pointer-sized union alignment, and the descriptor refers to /dev/net/tun.
+            // SAFETY: request mirrors the platform C ifreq layout, including union
+            // alignment, and the descriptor refers to /dev/net/tun.
             let result = unsafe {
                 libc::ioctl(
                     file.as_raw_fd(),
@@ -98,6 +98,12 @@ mod platform {
         }
     }
 
+    impl AsRawFd for TunDevice {
+        fn as_raw_fd(&self) -> RawFd {
+            self.file.as_raw_fd()
+        }
+    }
+
     impl PacketInterceptor for TunDevice {
         fn receive_packet(&mut self, output: &mut [u8]) -> io::Result<usize> {
             self.file.read(output)
@@ -113,6 +119,11 @@ mod platform {
 
 #[cfg(target_os = "linux")]
 pub use platform::PublicTunDevice as TunDevice;
+
+#[cfg(target_os = "linux")]
+pub fn platform_available() -> bool {
+    true
+}
 
 #[cfg(not(target_os = "linux"))]
 pub fn platform_available() -> bool {

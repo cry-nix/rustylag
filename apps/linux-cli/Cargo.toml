@@ -1,0 +1,15 @@
+[package]
+name = "rustylag-linux"
+description = "Linux per-UID UDP game tunnel client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+clap.workspace = true
+rustylag-core = { path = "../../crates/core" }
+rustylag-interceptor-linux = { path = "../../crates/interceptor-linux" }
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

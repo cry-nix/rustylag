@@ -1,5 +1,6 @@
 pub mod dedup;
 pub mod interceptor;
+pub mod ipv4_udp;
 pub mod protocol;
 pub mod telemetry;
 

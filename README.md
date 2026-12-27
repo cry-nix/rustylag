@@ -2,43 +2,76 @@
 
 A free, open-source, cross-platform network-routing experiment written in Rust.
 
-RustyLag is intended to measure and compare direct and relayed paths for selected applications. It is not yet a production game-traffic optimizer.
+RustyLag is intended to measure and compare direct and relayed paths for selected applications. It is an experimental MVP, not a production game-traffic optimizer.
 
 ## Workspace
 
-- crates/core: packet framing, sequence deduplication, telemetry, and the shared interceptor trait.
+- crates/core: packet framing, sequence deduplication, IPv4 UDP packet codec, telemetry, and shared interceptor interface.
 - crates/relay-server: local UDP probe relay and fixed-upstream UDP datagram forwarding.
-- crates/interceptor-linux: Linux TUN device creation using the native /dev/net/tun interface.
+- crates/interceptor-linux: Linux TUN device creation through /dev/net/tun.
 - crates/interceptor-windows: Windows adapter scaffold.
 - crates/interceptor-android: Android VpnService descriptor adapter scaffold.
+- apps/linux-cli: Linux per-UID, per-game-endpoint UDP tunnel client.
 - apps/desktop-ui: desktop control-surface scaffold.
 - apps/android-shell: planned Kotlin shell notes.
 
 ## Requirements
 
 - Rust stable with Edition 2024 support.
-- Linux TUN access for the Linux adapter. Creating a TUN interface normally requires CAP_NET_ADMIN or suitable privileges.
+- Linux kernel with TUN support, iproute2 (`ip`), and nftables (`nft`).
+- Root privileges or equivalent CAP_NET_ADMIN privileges to create a TUN interface and configure routes/firewall rules.
+- A dedicated non-root UID for the game process.
 
-## Build and test
+## Linux UDP MVP
+
+This milestone supports one exact IPv4 UDP destination (address + port) for sockets owned by one UID. It does not transparently intercept TCP, IPv6, fragments, or other game endpoints.
+
+Build and test:
 
 ~~~sh
 cargo test --workspace --all-targets
-cargo run -p rustylag-relay -- --bind 127.0.0.1:7788
+cargo run -p rustylag-linux -- --uid 1001 --game-ip 203.0.113.10 --game-port 27015 --relay 127.0.0.1:7788 --dry-run
 ~~~
 
-To forward local test datagrams to one fixed UDP game-server endpoint:
+The dry-run command prints the planned `ip` and `nft` changes without modifying the host.
+
+Start the relay on the relay machine with the exact game server endpoint:
 
 ~~~sh
-cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --upstream 127.0.0.1:27015
+cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --upstream 203.0.113.10:27015
 ~~~
 
-For a local echo test without an upstream:
+For a remote relay, the relay must bind to an appropriately protected interface and the tunnel protocol needs authentication/encryption first. This repository intentionally refuses non-loopback relay binds until that work is complete.
+
+After starting the local relay, start the Linux client as root:
+
+~~~sh
+sudo cargo run -p rustylag-linux -- \
+  --uid 1001 \
+  --game-ip 203.0.113.10 \
+  --game-port 27015 \
+  --relay 127.0.0.1:7788
+~~~
+
+Launch the game under the selected dedicated non-root UID. The nftables output rule marks only IPv4 UDP packets matching that UID, destination address, and destination port. An fwmark policy rule looks up a dedicated routing table containing only the selected game-server /32 route. Other UIDs and other destinations continue through the normal routing rules.
+
+On shutdown (Ctrl+C), the client removes its nftables table, policy rule, route, TUN address, and link state. Do not run another firewall manager that reuses the same `inet rustylag` nftables table concurrently.
+
+## Relay command
+
+For a local protocol echo test:
 
 ~~~sh
 cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --echo-data
 ~~~
 
-The relay accepts loopback bind addresses only. It deliberately refuses public interfaces because this milestone does not yet authenticate or encrypt relay sessions.
+For fixed-upstream UDP forwarding:
+
+~~~sh
+cargo run -p rustylag-relay -- --bind 127.0.0.1:7788 --upstream 203.0.113.10:27015
+~~~
+
+The current relay accepts loopback bind addresses only. It is intentionally not an open proxy.
 
 ## Protocol
 
@@ -53,40 +86,48 @@ Every datagram starts with a 16-byte header:
 | 12 | 4 | Sequence number (big-endian) |
 | 16 | variable | Payload |
 
-For this relay milestone, DATA contains an opaque UDP datagram payload sent to the single configured upstream endpoint. The relay returns upstream replies as DATA frames. Dynamic destination addresses and full IP-packet forwarding are later work.
+DATA payloads in this MVP contain the original UDP payload. The client tracks each original IPv4/UDP five-tuple by a random session ID and reconstructs the response IP/UDP packet when a DATA frame returns.
+
+## Telemetry
+
+The Linux client sends one-second relay probes and reports smoothed relay RTT, jitter, cumulative probe loss, sent probes, and received probes every five seconds. These are relay-path measurements. A trustworthy direct-vs-relayed comparison requires a game-compatible direct probe or a separate echo endpoint; the client does not invent a direct ping measurement.
 
 ## Current implementation status
 
 ### Implemented
-- Explicit frame encode/decode with malformed-frame validation.
-- 16-byte fixed protocol header.
-- Bounded sequence deduplication with reordering and sequence-wrap handling.
-- RTT, smoothed average RTT, jitter, and probe-loss calculations.
-- Loopback UDP PROBE/PROBE_ACK relay.
-- Optional local DATA echo mode.
-- Session-tracked UDP forwarding to one fixed upstream endpoint, including an idle timeout and bounded per-session queue.
-- Mock-client and mock-game-server round-trip tests.
-- Linux TUN interface creation primitive.
+- Shared protocol framing and validation.
+- Bounded sequence deduplication.
+- IPv4 UDP packet parsing and response-packet construction with checksums.
+- RTT, jitter, and packet-loss calculations.
+- Loopback UDP probe relay.
+- Fixed-upstream UDP forwarding sessions with queue bounds and idle timeout.
+- Linux TUN creation and an AsyncFd packet loop.
+- Exact UID + IPv4 destination + UDP port selection via nftables output marking and fwmark routing.
+- Flow/session mapping and duplicate response suppression.
+- Linux relay RTT/jitter/loss reporting.
+- Dry-run routing plan and automatic routing cleanup on normal shutdown.
+- Unit and loopback integration tests.
 
 ### Not implemented yet
-- Full per-application IP packet interception and arbitrary destination routing.
-- TCP forwarding and transparent TCP session handling.
-- Authenticated/encrypted relay transport and public VPS operation.
-- Linux cgroup/eBPF process selection and policy-routing lifecycle.
+- TCP interception/forwarding.
+- IPv6 game traffic and fragmented IPv4 packets.
+- Linux cgroup/eBPF process attachment or a built-in game launcher.
 - Windows WinDivert process interception and reinjection.
 - Android Kotlin VpnService app, package selection, and JNI/UniFFI bindings.
-- Multipath scheduling, redundant delivery at the network edge, and congestion control.
+- Multipath routing/redundancy and congestion control.
+- Authenticated/encrypted relay transport and public VPS operation.
 - Desktop graphical UI and live IPC telemetry.
+- Independent direct-path comparison.
 
-The relay is intentionally not an open proxy. Do not expose this milestone's relay to the public internet.
+Do not expose the relay to the public internet or use this build for competitive game sessions yet.
 
 ## Development plan
 
-1. Complete the protocol and relay foundation.
-2. Implement and test Linux and Windows process-scoped interception.
-3. Connect Android VpnService to the Rust packet loop.
-4. Build the desktop UI and Android shell.
-5. Add authenticated transport, deployment tooling, and end-to-end network tests.
+1. Establish the shared protocol and local relay foundation.
+2. Add a constrained Linux UDP tunnel and per-UID routing.
+3. Complete the Windows adapter.
+4. Connect Android VpnService to the Rust packet loop.
+5. Add secure transport, multipath controls, desktop UI, and cross-platform integration tests.
 
 ## License
 

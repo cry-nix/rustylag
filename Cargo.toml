@@ -6,6 +6,7 @@ members = [
     "crates/interceptor-windows",
     "crates/interceptor-android",
     "apps/desktop-ui",
+    "apps/linux-cli",
 ]
 resolver = "3"
 
