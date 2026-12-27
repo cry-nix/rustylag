@@ -1,6 +1,6 @@
 # RustyLag Android shell
 
-This is the first runnable Android shell milestone. It is a native Kotlin app with a foreground VpnService and a small JNI bridge into the Rust interceptor crate.
+This is the first runnable Android shell milestone. It is a native Kotlin app with a foreground VpnService and a JNI bridge into the Rust interceptor crate.
 
 ## Current behavior
 
@@ -9,10 +9,11 @@ This is the first runnable Android shell milestone. It is a native Kotlin app wi
 - Establishes a TUN interface without adding any routes or allowed applications.
 - Detaches the TUN descriptor and transfers ownership to the Rust library.
 - Closes the Rust-owned descriptor when the service stops.
+- Exposes JNI functions to configure one IPv4 UDP game endpoint, encapsulate matching TUN packets into RustyLag DATA frames, and reconstruct inbound DATA frames into reversed UDP/IP packets.
 
-This is an adapter/ownership smoke test only. **No game traffic is routed or forwarded yet.** The service intentionally adds no routes so it does not black-hole a selected game's connection while the data plane is unfinished.
+This is a packet-processing bridge milestone, not yet an active relay tunnel. **No game traffic is routed or forwarded.** The service intentionally adds no routes so it does not black-hole a selected game's connection while the relay socket worker, app selection, and secure remote transport are unfinished.
 
-The native library currently packages ARM64 Android builds. Its JNI bridge exposes non-blocking packet read/write calls for a worker-thread data plane. nativeReadPacket returns a packet length, 0 when no packet is ready, or -1 on error. nativeWritePacket returns the number of bytes written, 0 when not ready, or -1 on error. A close call removes the native handle. The app does not start a packet worker or forward packets yet.
+The native library packages ARM64 Android builds. Its JNI bridge exposes non-blocking packet read/write calls plus the shared Rust flow/session table. nativeEncodePacket returns a DATA frame only for IPv4 UDP packets matching the configured remote IPv4 address and port. nativeDecodeFrame accepts only DATA frames belonging to an active session and suppresses duplicate response sequences.
 
 ## Build
 
