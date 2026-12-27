@@ -3,16 +3,19 @@ name: Rust
 on:
   push:
     branches: [main]
-  pull_request:
 
 jobs:
   test:
     name: Test and lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: Fetch SHA-256 repository
+        shell: bash
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "refs/heads/main:refs/remotes/origin/main"
+          git checkout --force -B main refs/remotes/origin/main
       - name: Install stable Rust
         run: rustup update stable
       - name: Run tests
