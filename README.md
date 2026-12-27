@@ -125,7 +125,7 @@ The Linux client sends one-second relay probes and reports smoothed relay RTT, j
 - Linux relay RTT/jitter/loss reporting.
 - Dry-run routing plan and automatic routing cleanup on normal shutdown.
 - Windows WinDivert FLOW-to-NETWORK adapter with per-packet reinjection context.
-- Android Kotlin VpnService, foreground notification, and JNI TUN-descriptor ownership transfer.
+- Android Kotlin VpnService, foreground notification, JNI TUN-descriptor ownership transfer, and non-blocking packet read/write entry points.
 - Linux unit and loopback integration tests.
 
 ### Windows adapter (initial capture milestone)
@@ -144,7 +144,7 @@ This is a capture/reinjection adapter, not yet a complete Windows relay client. 
 ### Not implemented yet
 
 - Full Windows TCP stream tunneling and end-to-end relay integration.
-- Android packet read/write loop connected to the relay and application routing.
+- Android packet worker and end-to-end packet forwarding through the relay with per-application routing.
 - IPv6 game traffic and fragmented IPv4 packets.
 - Linux cgroup/eBPF process attachment or a built-in game launcher.
 - Multipath routing/redundancy and congestion control.

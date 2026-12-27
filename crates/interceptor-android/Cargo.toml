@@ -11,3 +11,5 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 rustylag-core = { path = "../core" }
+libc.workspace = true
+jni = "0.22.5"

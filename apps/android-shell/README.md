@@ -12,7 +12,7 @@ This is the first runnable Android shell milestone. It is a native Kotlin app wi
 
 This is an adapter/ownership smoke test only. **No game traffic is routed or forwarded yet.** The service intentionally adds no routes so it does not black-hole a selected game's connection while the data plane is unfinished.
 
-The native library currently packages ARM64 Android builds.
+The native library currently packages ARM64 Android builds. Its JNI bridge exposes non-blocking packet read/write calls for a worker-thread data plane. nativeReadPacket returns a packet length, 0 when no packet is ready, or -1 on error. nativeWritePacket returns the number of bytes written, 0 when not ready, or -1 on error. A close call removes the native handle. The app does not start a packet worker or forward packets yet.
 
 ## Build
 
