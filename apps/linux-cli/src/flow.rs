@@ -9,7 +9,7 @@ use std::{
 };
 
 const MAX_FLOWS: usize = 2_048;
-const FLOW_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+const FLOW_IDLE_TIMEOUT: Duration = Duration::from_secs(75);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct FlowKey {

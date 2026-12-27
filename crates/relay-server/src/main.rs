@@ -85,6 +85,8 @@ async fn run(
             }
         };
 
+        prune_closed_sessions(&mut sessions);
+
         match frame.kind {
             FrameKind::Probe => {
                 let response = Frame::new(
@@ -159,6 +161,10 @@ async fn run(
             }
         }
     }
+}
+
+fn prune_closed_sessions(sessions: &mut HashMap<SessionKey, mpsc::Sender<Bytes>>) {
+    sessions.retain(|_, sender| !sender.is_closed());
 }
 
 async fn get_or_create_session(
@@ -310,6 +316,22 @@ mod tests {
         assert_eq!(response.payload, b"mock-game-datagram");
 
         relay_task.abort();
+    }
+
+    #[test]
+    fn closed_sessions_are_removed_before_capacity_checks() {
+        let mut sessions = HashMap::new();
+        let key = (
+            77,
+            "127.0.0.1:40000".parse::<SocketAddr>().expect("client address"),
+        );
+        let (sender, receiver) = mpsc::channel(1);
+        sessions.insert(key, sender);
+        drop(receiver);
+
+        prune_closed_sessions(&mut sessions);
+
+        assert!(sessions.is_empty());
     }
 
     #[tokio::test]
