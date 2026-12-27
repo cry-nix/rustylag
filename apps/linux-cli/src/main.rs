@@ -95,7 +95,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let session_seed = random_session_seed()?;
     let tun_device = TunDevice::create(&args.tun_name)?;
-    let tun = Arc::new(AsyncFd::new(tun_device)?);
+    // SAFETY: TunDevice owns the TUN File for the entire AsyncFd lifetime. The
+    // descriptor is not closed or replaced until all worker tasks have stopped.
+    let tun = Arc::new(unsafe { AsyncFd::register(tun_device) }?);
 
     let routing = RoutingGuard::install(
         &args.tun_name,
