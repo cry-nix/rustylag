@@ -5,7 +5,6 @@ use clap::Parser;
 use flow::FlowTable;
 use routing::RoutingGuard;
 use rustylag_core::{
-    interceptor::PacketInterceptor,
     ipv4_udp::UdpIpv4Packet,
     telemetry::Telemetry,
     Frame,
@@ -25,7 +24,7 @@ use tokio::{
     net::UdpSocket,
     sync::{mpsc, Mutex},
     task::JoinHandle,
-    time::{interval, MissedTickBehavior, Instant},
+    time::{interval, Instant, MissedTickBehavior},
 };
 use tracing::{debug, info, warn};
 use tracing_subscriber::EnvFilter;
@@ -98,7 +97,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let tun_device = TunDevice::create(&args.tun_name)?;
     let tun = Arc::new(AsyncFd::new(tun_device)?);
 
-    let _routing = RoutingGuard::install(
+    let routing = RoutingGuard::install(
         &args.tun_name,
         &args.tun_address,
         args.game_ip,
@@ -125,37 +124,37 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let probes = Arc::new(Mutex::new(ProbeTracker::default()));
     let (reply_tx, reply_rx) = mpsc::channel::<Vec<u8>>(512);
 
-    let tun_reader = tokio::spawn(read_tun_packets(
+    let mut tun_reader = tokio::spawn(read_tun_packets(
         Arc::clone(&tun),
         Arc::clone(&relay_socket),
         Arc::clone(&flows),
         args.game_ip,
         args.game_port,
     ));
-    let relay_reader = tokio::spawn(read_relay_packets(
+    let mut relay_reader = tokio::spawn(read_relay_packets(
         Arc::clone(&relay_socket),
         Arc::clone(&flows),
         Arc::clone(&probes),
         reply_tx,
     ));
-    let tun_writer = tokio::spawn(write_tun_packets(Arc::clone(&tun), reply_rx));
-    let probe_task = tokio::spawn(run_probes(
+    let mut tun_writer = tokio::spawn(write_tun_packets(Arc::clone(&tun), reply_rx));
+    let mut probe_task = tokio::spawn(run_probes(
         Arc::clone(&relay_socket),
         Arc::clone(&probes),
     ));
 
     tokio::select! {
-        result = wait_for_task(tun_reader) => {
-            warn!(result = %result, "TUN reader stopped");
+        result = &mut tun_reader => {
+            warn!(?result, "TUN reader stopped");
         }
-        result = wait_for_task(relay_reader) => {
-            warn!(result = %result, "relay reader stopped");
+        result = &mut relay_reader => {
+            warn!(?result, "relay reader stopped");
         }
-        result = wait_for_task(tun_writer) => {
-            warn!(result = %result, "TUN writer stopped");
+        result = &mut tun_writer => {
+            warn!(?result, "TUN writer stopped");
         }
-        result = wait_for_task(probe_task) => {
-            warn!(result = %result, "probe task stopped");
+        result = &mut probe_task => {
+            warn!(?result, "probe task stopped");
         }
         result = tokio::signal::ctrl_c() => {
             result?;
@@ -163,16 +162,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     }
 
-    drop(tun);
-    drop(_routing);
-    Ok(())
-}
+    tun_reader.abort();
+    relay_reader.abort();
+    tun_writer.abort();
+    probe_task.abort();
+    let _ = tokio::join!(tun_reader, relay_reader, tun_writer, probe_task);
 
-async fn wait_for_task<T>(mut task: JoinHandle<T>) -> Result<(), String> {
-    match (&mut task).await {
-        Ok(_) => Ok(()),
-        Err(error) => Err(error.to_string()),
-    }
+    drop(routing);
+    drop(tun);
+    Ok(())
 }
 
 fn random_session_seed() -> io::Result<u64> {
@@ -209,7 +207,7 @@ async fn read_tun_packets(
             let mut readiness = tun.readable().await?;
             let mut buffer = vec![0_u8; MAX_PACKET_SIZE];
             match readiness.try_io(|inner| {
-                let length = inner.get_ref().receive_packet(&mut buffer)?;
+                let length = inner.get_ref().try_receive_packet(&mut buffer)?;
                 buffer.truncate(length);
                 Ok(buffer)
             }) {
@@ -299,7 +297,7 @@ async fn write_tun_packets(
         while offset < packet.len() {
             let mut readiness = tun.writable().await?;
             match readiness.try_io(|inner| {
-                inner.get_ref().send_packet(&packet[offset..])
+                inner.get_ref().try_send_packet(&packet[offset..])
             }) {
                 Ok(Ok(0)) => {
                     return Err(io::Error::new(
@@ -348,9 +346,9 @@ async fn run_probes(
             _ = report_timer.tick() => {
                 let snapshot = probes.lock().await.telemetry.snapshot();
                 info!(
-                    relay_rtt_ms = format_args!("{:.2}", snapshot.average_rtt_ms),
-                    jitter_ms = format_args!("{:.2}", snapshot.jitter_ms),
-                    packet_loss_percent = format_args!("{:.2}", snapshot.packet_loss_percent),
+                    relay_rtt_ms = snapshot.average_rtt_ms,
+                    jitter_ms = snapshot.jitter_ms,
+                    packet_loss_percent = snapshot.packet_loss_percent,
                     probes_sent = snapshot.probes_sent,
                     probes_received = snapshot.probes_received,
                     "relay telemetry"

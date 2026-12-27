@@ -96,6 +96,38 @@ mod platform {
         pub fn interface_name(&self) -> &str {
             &self.name
         }
+
+        pub fn try_receive_packet(&self, output: &mut [u8]) -> io::Result<usize> {
+            // SAFETY: output is a valid writable buffer for output.len() bytes.
+            let result = unsafe {
+                libc::read(
+                    self.file.as_raw_fd(),
+                    output.as_mut_ptr().cast(),
+                    output.len(),
+                )
+            };
+            if result < 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(result as usize)
+            }
+        }
+
+        pub fn try_send_packet(&self, packet: &[u8]) -> io::Result<usize> {
+            // SAFETY: packet is a valid readable buffer for packet.len() bytes.
+            let result = unsafe {
+                libc::write(
+                    self.file.as_raw_fd(),
+                    packet.as_ptr().cast(),
+                    packet.len(),
+                )
+            };
+            if result < 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(result as usize)
+            }
+        }
     }
 
     impl AsRawFd for TunDevice {
@@ -106,11 +138,11 @@ mod platform {
 
     impl PacketInterceptor for TunDevice {
         fn receive_packet(&mut self, output: &mut [u8]) -> io::Result<usize> {
-            self.file.read(output)
+            self.try_receive_packet(output)
         }
 
         fn send_packet(&mut self, packet: &[u8]) -> io::Result<usize> {
-            self.file.write(packet)
+            self.try_send_packet(packet)
         }
     }
 
