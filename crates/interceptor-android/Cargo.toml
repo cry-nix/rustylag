@@ -1,10 +1,13 @@
 [package]
 name = "rustylag-interceptor-android"
-description = "Android VpnService TUN file-descriptor adapter scaffold"
+description = "Android VpnService TUN descriptor adapter and JNI bridge"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 rustylag-core = { path = "../core" }

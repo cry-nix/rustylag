@@ -87,6 +87,74 @@ impl PacketInterceptor for VpnTun {
     }
 }
 
+#[cfg(target_os = "android")]
+mod jni_bridge {
+    use super::VpnTun;
+    use std::{
+        collections::HashMap,
+        ffi::c_void,
+        sync::{
+            atomic::{AtomicI64, Ordering},
+            Mutex, OnceLock,
+        },
+    };
+
+    static NEXT_HANDLE: AtomicI64 = AtomicI64::new(1);
+    static TUN_HANDLES: OnceLock<Mutex<HashMap<i64, VpnTun>>> = OnceLock::new();
+
+    fn handles() -> &'static Mutex<HashMap<i64, VpnTun>> {
+        TUN_HANDLES.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// Takes ownership of a detached Android VpnService descriptor and stores it
+    /// until nativeCloseTun is called. The Java caller must not close or reuse fd.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_cry_nix_rustylag_NativeBridge_nativeAdoptTun(
+        _env: *mut c_void,
+        _object: *mut c_void,
+        fd: i32,
+    ) -> i64 {
+        if fd < 0 {
+            return -1;
+        }
+
+        // SAFETY: Kotlin passes the detached descriptor returned by detachFd().
+        let tun = match unsafe { VpnTun::from_detached_fd(fd) } {
+            Ok(tun) => tun,
+            Err(_) => return -1,
+        };
+
+        let handle = NEXT_HANDLE.fetch_add(1, Ordering::Relaxed);
+        if handle <= 0 {
+            drop(tun);
+            return -1;
+        }
+
+        match handles().lock() {
+            Ok(mut registry) => {
+                registry.insert(handle, tun);
+                handle
+            }
+            Err(_) => {
+                drop(tun);
+                -1
+            }
+        }
+    }
+
+    /// Releases the descriptor previously adopted by nativeAdoptTun.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_cry_nix_rustylag_NativeBridge_nativeCloseTun(
+        _env: *mut c_void,
+        _object: *mut c_void,
+        handle: i64,
+    ) {
+        if let Ok(mut registry) = handles().lock() {
+            registry.remove(&handle);
+        }
+    }
+}
+
 pub fn platform_available() -> bool {
     cfg!(target_os = "android")
 }

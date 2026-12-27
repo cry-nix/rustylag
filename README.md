@@ -10,17 +10,18 @@ RustyLag is intended to measure and compare direct and relayed paths for selecte
 - crates/relay-server: local UDP probe relay and fixed-upstream UDP datagram forwarding.
 - crates/interceptor-linux: Linux TUN device creation through /dev/net/tun.
 - crates/interceptor-windows: Windows WinDivert adapter using FLOW PID events matched to narrowly filtered NETWORK packets.
-- crates/interceptor-android: Android VpnService descriptor adapter scaffold.
+- crates/interceptor-android: Android VpnService descriptor adapter with a minimal JNI ownership bridge.
 - apps/linux-cli: Linux per-UID, per-game-endpoint UDP tunnel client.
 - apps/desktop-ui: desktop control-surface scaffold.
-- apps/android-shell: planned Kotlin shell notes.
+- apps/android-shell: runnable Kotlin VpnService adapter-check app.
 
 ## Requirements
 
 - Rust stable with Edition 2024 support.
-- Linux kernel with TUN support, iproute2 (`ip`), and nftables (`nft`).
+- Linux kernel with TUN support, iproute2 (ip), and nftables (nft).
 - Root privileges or equivalent CAP_NET_ADMIN privileges to create a TUN interface and configure routes/firewall rules.
 - A dedicated non-root UID for the game process.
+- For Android app builds: Java 17, Android SDK/NDK, Gradle 8.9, Rust stable, and cargo-ndk.
 
 ## Linux UDP MVP
 
@@ -33,7 +34,7 @@ cargo test --workspace --all-targets
 cargo run -p rustylag-linux -- --uid 1001 --game-ip 203.0.113.10 --game-port 27015 --relay 127.0.0.1:7788 --dry-run
 ~~~
 
-The dry-run command prints the planned `ip` and `nft` changes without modifying the host.
+The dry-run command prints the planned ip and nft changes without modifying the host.
 
 Start the relay on the relay machine with the exact game server endpoint:
 
@@ -55,7 +56,23 @@ sudo cargo run -p rustylag-linux -- \
 
 Launch the game under the selected dedicated non-root UID. The nftables output rule marks only IPv4 UDP packets matching that UID, destination address, and destination port. An fwmark policy rule looks up a dedicated routing table containing only the selected game-server /32 route. Other UIDs and other destinations continue through the normal routing rules.
 
-On shutdown (Ctrl+C), the client removes its nftables table, policy rule, route, TUN address, and link state. Do not run another firewall manager that reuses the same `inet rustylag` nftables table concurrently.
+On shutdown (Ctrl+C), the client removes its nftables table, policy rule, route, TUN address, and link state. Do not run another firewall manager that reuses the same inet rustylag nftables table concurrently.
+
+## Android adapter check
+
+The Android app requests user-approved VPN permission, starts a foreground VpnService, establishes a TUN interface with no routes, and transfers the detached descriptor into the Rust library through JNI. Stopping the service releases the Rust-owned descriptor.
+
+This validates the Android-to-Rust descriptor ownership path only. No Android app traffic is routed or forwarded yet; the app deliberately adds no routes or allowed applications so it cannot black-hole game traffic while the packet data plane is unfinished.
+
+Build the ARM64 Android shared library and debug APK:
+
+~~~sh
+rustup target add aarch64-linux-android
+cargo ndk -t arm64-v8a -o apps/android-shell/app/src/main/jniLibs build -p rustylag-interceptor-android --release
+gradle -p apps/android-shell :app:assembleDebug
+~~~
+
+See apps/android-shell/README.md for install and smoke-test steps.
 
 ## Relay command
 
@@ -95,6 +112,7 @@ The Linux client sends one-second relay probes and reports smoothed relay RTT, j
 ## Current implementation status
 
 ### Implemented
+
 - Shared protocol framing and validation.
 - Bounded sequence deduplication.
 - IPv4 UDP packet parsing and response-packet construction with checksums.
@@ -106,7 +124,9 @@ The Linux client sends one-second relay probes and reports smoothed relay RTT, j
 - Flow/session mapping and duplicate response suppression.
 - Linux relay RTT/jitter/loss reporting.
 - Dry-run routing plan and automatic routing cleanup on normal shutdown.
-- Unit and loopback integration tests.
+- Windows WinDivert FLOW-to-NETWORK adapter with per-packet reinjection context.
+- Android Kotlin VpnService, foreground notification, and JNI TUN-descriptor ownership transfer.
+- Linux unit and loopback integration tests.
 
 ### Windows adapter (initial capture milestone)
 
@@ -122,11 +142,11 @@ Requirements:
 This is a capture/reinjection adapter, not yet a complete Windows relay client. The caller must preserve each returned PacketContext and provide valid interface indices when injecting a new inbound response. IPv6, TCP stream handling, and game-flow tunneling are not implemented by this adapter milestone.
 
 ### Not implemented yet
+
 - Full Windows TCP stream tunneling and end-to-end relay integration.
+- Android packet read/write loop connected to the relay and application routing.
 - IPv6 game traffic and fragmented IPv4 packets.
 - Linux cgroup/eBPF process attachment or a built-in game launcher.
-- Windows WinDivert process interception and reinjection.
-- Android Kotlin VpnService app, package selection, and JNI/UniFFI bindings.
 - Multipath routing/redundancy and congestion control.
 - Authenticated/encrypted relay transport and public VPS operation.
 - Desktop graphical UI and live IPC telemetry.
@@ -139,7 +159,7 @@ Do not expose the relay to the public internet or use this build for competitive
 1. Establish the shared protocol and local relay foundation.
 2. Add a constrained Linux UDP tunnel and per-UID routing.
 3. Complete the Windows adapter.
-4. Connect Android VpnService to the Rust packet loop.
+4. Connect Android VpnService to the Rust packet loop and relay.
 5. Add secure transport, multipath controls, desktop UI, and cross-platform integration tests.
 
 ## License

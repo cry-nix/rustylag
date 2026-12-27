@@ -1,4 +1,4 @@
-name: Rust
+name: RustyLag
 
 on:
   push:
@@ -49,3 +49,42 @@ jobs:
           cargo +stable check --workspace
           --exclude rustylag-linux
           --target ${{ matrix.target }}
+
+  android-app:
+    name: Android app build (ARM64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch SHA-256 repository
+        shell: bash
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin "refs/heads/main:refs/remotes/origin/main"
+          git checkout --force -B main refs/remotes/origin/main
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android NDK and Rust tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+          rustup update stable
+          rustup target add aarch64-linux-android
+          cargo install cargo-ndk --locked
+      - name: Build ARM64 Rust shared library
+        run: cargo ndk -t arm64-v8a -o apps/android-shell/app/src/main/jniLibs build -p rustylag-interceptor-android --release
+      - name: Build debug APK
+        run: gradle -p apps/android-shell :app:assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustylag-android-debug
+          path: apps/android-shell/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

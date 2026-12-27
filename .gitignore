@@ -4,3 +4,7 @@
 .idea/
 .vscode/
 .DS_Store
+.gradle/
+local.properties
+**/build/
+apps/android-shell/app/src/main/jniLibs/
