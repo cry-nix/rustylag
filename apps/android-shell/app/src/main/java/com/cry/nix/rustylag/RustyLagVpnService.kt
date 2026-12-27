@@ -13,25 +13,34 @@ class RustyLagVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startAdapterCheck()
+            ACTION_START -> startAdapterCheck(
+                intent.getByteArrayExtra(EXTRA_GAME_ADDRESS),
+                intent.getIntExtra(EXTRA_GAME_PORT, 0),
+            )
             ACTION_STOP -> stopSelf()
             else -> stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun startAdapterCheck() {
+    private fun startAdapterCheck(address: ByteArray?, port: Int) {
         startForeground(NOTIFICATION_ID, buildNotification("Preparing VPN adapter check"))
 
         if (nativeHandle != 0L) {
-            updateNotification("Rust owns the TUN descriptor; no traffic is routed")
+            updateNotification("Rust already owns the TUN descriptor; routes remain disabled")
+            return
+        }
+
+        if (address == null || address.size != 4 || port !in 1..65535) {
+            updateNotification("A valid IPv4 address and UDP port are required")
+            stopSelf()
             return
         }
 
         val tunnel = Builder()
             .setSession("RustyLag adapter check")
             .addAddress("10.77.0.1", 32)
-            .setMtu(1500)
+            .setMtu(1400)
             .establish()
 
         if (tunnel == null) {
@@ -56,8 +65,25 @@ class RustyLagVpnService : VpnService() {
             return
         }
 
+        val endpointConfigured = try {
+            NativeBridge.nativeSetEndpoint(adoptedHandle, address, port)
+        } catch (error: UnsatisfiedLinkError) {
+            NativeBridge.nativeCloseTun(adoptedHandle)
+            updateNotification("Rust endpoint configuration method is missing")
+            stopSelf()
+            return
+        }
+
+        if (!endpointConfigured) {
+            NativeBridge.nativeCloseTun(adoptedHandle)
+            updateNotification("Rust rejected the game endpoint")
+            stopSelf()
+            return
+        }
+
         nativeHandle = adoptedHandle
-        updateNotification("Rust owns the TUN descriptor; no traffic is routed")
+        val ip = address.joinToString(".") { (it.toInt() and 0xff).toString() }
+        updateNotification("Endpoint configured: $ip:$port — routes disabled")
     }
 
     private fun updateNotification(message: String) {
@@ -78,7 +104,7 @@ class RustyLagVpnService : VpnService() {
         }
 
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("RustyLag adapter check")
+            .setContentTitle("RustyLag adapter")
             .setContentText(message)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setOngoing(true)
@@ -101,6 +127,8 @@ class RustyLagVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.cry.nix.rustylag.START_ADAPTER_CHECK"
         const val ACTION_STOP = "com.cry.nix.rustylag.STOP_ADAPTER_CHECK"
+        const val EXTRA_GAME_ADDRESS = "com.cry.nix.rustylag.GAME_IPV4"
+        const val EXTRA_GAME_PORT = "com.cry.nix.rustylag.GAME_UDP_PORT"
 
         private const val CHANNEL_ID = "rustylag_adapter"
         private const val NOTIFICATION_ID = 4108
