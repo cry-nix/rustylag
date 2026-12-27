@@ -142,16 +142,6 @@ mod tests {
     use super::*;
     use crate::ipv4_udp::build_udp_ipv4_packet;
 
-    fn parsed_outbound() -> (Vec<u8>, UdpIpv4Packet<'static>) {
-        let source = Ipv4Addr::new(10, 77, 0, 1);
-        let destination = Ipv4Addr::new(203, 0, 113, 10);
-        let bytes = build_udp_ipv4_packet(source, destination, 40000, 27015, b"hello")
-            .expect("outbound packet");
-        let packet = UdpIpv4Packet::parse(Box::leak(bytes.clone().into_boxed_slice()))
-            .expect("parse outbound");
-        (bytes, packet)
-    }
-
     #[test]
     fn flow_round_trip_reverses_the_original_udp_tuple() {
         let source = Ipv4Addr::new(10, 77, 0, 1);
