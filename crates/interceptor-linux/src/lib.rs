@@ -4,7 +4,7 @@ mod platform {
     use std::{
         ffi::CStr,
         fs::{File, OpenOptions},
-        io::{self, Read, Write},
+        io,
         os::fd::{AsRawFd, RawFd},
         os::unix::fs::OpenOptionsExt,
     };
