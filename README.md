@@ -6,7 +6,7 @@ RustyLag is intended to measure and compare direct and relayed paths for selecte
 
 ## Workspace
 
-- crates/core: packet framing, sequence deduplication, IPv4 UDP packet codec, telemetry, and shared interceptor interface.
+- crates/core: packet framing, UDP flow/session management, sequence deduplication, IPv4 UDP packet codec, telemetry, and shared interceptor interface.
 - crates/relay-server: local UDP probe relay and fixed-upstream UDP datagram forwarding.
 - crates/interceptor-linux: Linux TUN device creation through /dev/net/tun.
 - crates/interceptor-windows: Windows WinDivert adapter using FLOW PID events matched to narrowly filtered NETWORK packets.
@@ -103,7 +103,7 @@ Every datagram starts with a 16-byte header:
 | 12 | 4 | Sequence number (big-endian) |
 | 16 | variable | Payload |
 
-DATA payloads in this MVP contain the original UDP payload. The client tracks each original IPv4/UDP five-tuple by a random session ID and reconstructs the response IP/UDP packet when a DATA frame returns.
+DATA payloads in this MVP contain the original UDP payload. The client tracks each original IPv4/UDP five-tuple by a random session ID and reconstructs the response IP/UDP packet when a DATA frame returns. Flow/session allocation, sequence tracking, duplicate suppression, and packet reconstruction now live in crates/core so platform adapters can reuse the same behavior.
 
 ## Telemetry
 
@@ -114,6 +114,7 @@ The Linux client sends one-second relay probes and reports smoothed relay RTT, j
 ### Implemented
 
 - Shared protocol framing and validation.
+- Shared UDP flow/session tracking and per-flow sequence numbers.
 - Bounded sequence deduplication.
 - IPv4 UDP packet parsing and response-packet construction with checksums.
 - RTT, jitter, and packet-loss calculations.
