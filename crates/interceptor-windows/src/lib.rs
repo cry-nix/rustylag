@@ -45,6 +45,7 @@ impl PacketTuple {
         }
     }
 
+    #[cfg(windows)]
     fn remote_address(self, outbound: bool) -> Ipv4Addr {
         if outbound {
             self.destination_address
@@ -53,6 +54,7 @@ impl PacketTuple {
         }
     }
 
+    #[cfg(windows)]
     fn remote_port(self, outbound: bool) -> u16 {
         if outbound {
             self.destination_port
@@ -218,6 +220,10 @@ mod platform {
         flags: u64,
         data: WinDivertAddressData,
     }
+
+    const _: [(); 64] = [(); std::mem::size_of::<FlowData>()];
+    const _: [(); 80] = [(); std::mem::size_of::<WinDivertAddress>()];
+    const _: [(); 8] = [(); std::mem::align_of::<WinDivertAddress>()];
 
     impl Default for WinDivertAddress {
         fn default() -> Self {
