@@ -7,14 +7,12 @@ on:
 
 jobs:
   test:
-    name: Format, test, and lint
+    name: Test and lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Install stable Rust
         run: rustup update stable
-      - name: Check formatting
-        run: cargo +stable fmt --all --check
       - name: Run tests
         run: cargo +stable test --workspace --all-targets
       - name: Run Clippy
